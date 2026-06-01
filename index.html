@@ -678,7 +678,7 @@
   .refresh-progress {
     height: 100%;
     background: linear-gradient(90deg, var(--accent), #7c3aed);
-    animation: refresh-anim 30s linear infinite;
+    animation: refresh-anim 15s linear infinite;
   }
   @keyframes refresh-anim {
     from { width: 100%; }
@@ -729,7 +729,7 @@
   </div>
   <div class="header-right">
     <div class="status-pill"><span class="dot green"></span>IA operativa</div>
-    <div class="status-pill"><span class="dot green"></span>Dashboard online</div>
+    <div class="status-pill"><span class="dot green" id="conn-dot"></span><span id="conn-label">Conectando…</span></div>
     <div class="status-pill"><span class="dot yellow"></span><span id="hot-count">0</span> hot leads</div>
     <div class="clock" id="clock">--:--:--</div>
   </div>
@@ -902,17 +902,17 @@
 
 <script>
 /* ══════════════════════════════════════
-   CONFIG — reemplazar con IDs reales
+   CONFIG — endpoint productivo del War Room (n8n webhook)
 ══════════════════════════════════════ */
-const SHEET_CRM_ID  = 'TU_CRM_SHEET_ID';   // reemplazar
-const SHEET_LOGS_ID = 'TU_LOGS_SHEET_ID';  // reemplazar
-const REFRESH_MS    = 30000; // 30 seg
+const WAR_ROOM_API = 'https://veloxcordoba.app.n8n.cloud/webhook/war-room-data';
+const REFRESH_MS   = 15000; // 15 seg — actualización "tiempo real"
 
 /* ══════════════════════════════════════
-   MOCK DATA (activo mientras los sheets
-   no estén configurados con API pública)
+   MOCK — SOLO fallback (lastGood inicial) si el fetch
+   falla o el payload es inválido; NO es la fuente real
 ══════════════════════════════════════ */
 const MOCK = {
+  generado: null,
   kpis: {
     leads_totales: 153,
     leads_calientes: 58,
@@ -985,12 +985,16 @@ function pct(n) {
   return (n * 100).toFixed(1) + '%';
 }
 
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
 function accionClass(accion) {
-  const a = accion.toLowerCase();
-  if (a.includes('llamar'))   return 'llamar';
-  if (a.includes('link'))     return 'enviar';
-  if (a.includes('seguim'))   return 'seguimiento';
-  if (a.includes('recontar')) return 'recontactar';
+  const a = String(accion || '').toLowerCase();
+  if (a.includes('llamar'))    return 'llamar';
+  if (a.includes('link'))      return 'enviar';
+  if (a.includes('seguim'))    return 'seguimiento';
+  if (a.includes('recontact')) return 'recontactar';
   return 'nutrir';
 }
 
@@ -1024,7 +1028,7 @@ function render(data) {
 
   // — KPIs principales —
   const pipelinePot = data.hot_leads.reduce((a, h) => a + h.valor, 0);
-  const convRate    = data.kpis.ventas / data.kpis.leads_totales * 100;
+  const convRate    = data.kpis.leads_totales ? (data.kpis.ventas / data.kpis.leads_totales * 100) : 0;
 
   document.getElementById('kpi-leads').textContent      = data.kpis.leads_totales;
   document.getElementById('kpi-calientes').textContent  = data.kpis.leads_calientes;
@@ -1047,19 +1051,22 @@ function render(data) {
 
   // — Hot Lead Rows —
   const hlWrap = document.getElementById('hot-lead-rows');
-  hlWrap.innerHTML = data.hot_leads.map(h => `
-    <div class="radar-row ${h.estado}">
-      <div class="client-name">${h.cliente}</div>
+  hlWrap.innerHTML = data.hot_leads.map(h => {
+    const prob = Number(h.probabilidad) || 0;
+    return `
+    <div class="radar-row ${esc(h.estado)}">
+      <div class="client-name">${esc(h.cliente)}</div>
       <div class="prob-bar">
         <div class="prob-fill">
-          <div class="prob-fill-inner" style="width:${h.probabilidad}%;background:${probColor(h.probabilidad)};"></div>
+          <div class="prob-fill-inner" style="width:${prob}%;background:${probColor(prob)};"></div>
         </div>
-        <span class="prob-text" style="color:${probColor(h.probabilidad)}">${h.probabilidad}%</span>
+        <span class="prob-text" style="color:${probColor(prob)}">${prob}%</span>
       </div>
-      <div><span class="accion-badge ${accionClass(h.accion)}">${h.accion}</span></div>
+      <div><span class="accion-badge ${accionClass(h.accion)}">${esc(h.accion)}</span></div>
       <div class="valor-text">${fmt(h.valor)}</div>
     </div>
-  `).join('');
+  `;
+  }).join('');
 
   // Pipeline total
   const pipeTotal = data.hot_leads.reduce((a,h) => a + h.valor, 0);
@@ -1070,10 +1077,10 @@ function render(data) {
   const maxVal = data.funnel[0].valor;
   funnelWrap.innerHTML = data.funnel.map(f => `
     <div class="funnel-stage">
-      <div class="funnel-label">${f.etapa}</div>
+      <div class="funnel-label">${esc(f.etapa)}</div>
       <div style="flex:1; position:relative;">
-        <div class="funnel-bar" style="width:${f.pct}%; background:${f.color}22; border-left:3px solid ${f.color}; min-width:40px;">
-          <span class="funnel-val" style="color:${f.color}">${f.valor}</span>
+        <div class="funnel-bar" style="width:${Number(f.pct)||0}%; background:${f.color}22; border-left:3px solid ${f.color}; min-width:40px;">
+          <span class="funnel-val" style="color:${f.color}">${Number(f.valor)||0}</span>
         </div>
       </div>
     </div>
@@ -1081,16 +1088,18 @@ function render(data) {
 
   // — Escenarios —
   const escWrap = document.getElementById('esc-bars');
-  const maxEsc = Math.max(...data.escenarios.map(e => e.facturacion));
+  const maxEsc = Math.max(1, ...data.escenarios.map(e => Number(e.facturacion) || 0));
   const escColors = ['#3b82f620', '#22c55e40', '#22c55e'];
+  const escBorders = ['#3b82f6','#22c55e88','#22c55e'];
   escWrap.innerHTML = data.escenarios.map((e, i) => {
-    const h = Math.round((e.facturacion / maxEsc) * 100);
-    const millions = (e.facturacion / 1000000).toFixed(1) + 'M';
+    const fac = Number(e.facturacion) || 0;
+    const h = Math.round((fac / maxEsc) * 100);
+    const millions = (fac / 1000000).toFixed(1) + 'M';
     return `
       <div class="esc-col">
         <div class="esc-val">${millions}</div>
-        <div class="esc-bar" style="height:${h}px; background:${escColors[i]};border:1px solid ${['#3b82f6','#22c55e88','#22c55e'][i]};"></div>
-        <div class="esc-label">${e.escenario}</div>
+        <div class="esc-bar" style="height:${h}px; background:${escColors[i % escColors.length]};border:1px solid ${escBorders[i % escBorders.length]};"></div>
+        <div class="esc-label">${esc(e.escenario)}</div>
       </div>
     `;
   }).join('');
@@ -1130,10 +1139,10 @@ function render(data) {
   const riskGrid = document.getElementById('risk-grid');
   const riskIcons = { danger: '🔴', warning: '🟡' };
   riskGrid.innerHTML = data.risk.map(r => `
-    <div class="risk-card ${r.tipo}">
-      <span class="risk-icon">${riskIcons[r.tipo]}</span>
-      <span class="risk-label">${r.label}</span>
-      <span class="risk-val">${r.valor}</span>
+    <div class="risk-card ${esc(r.tipo)}">
+      <span class="risk-icon">${riskIcons[r.tipo] || ''}</span>
+      <span class="risk-label">${esc(r.label)}</span>
+      <span class="risk-val">${esc(r.valor)}</span>
     </div>
   `).join('');
 
@@ -1141,15 +1150,15 @@ function render(data) {
   const vWrap = document.getElementById('vendedor-rows');
   vWrap.innerHTML = data.vendedores.map(v => {
     const conv = v.leads > 0 ? (v.ventas / v.leads * 100) : 0;
-    const initial = v.vendedor[0].toUpperCase();
-    const colors = ['#3b82f6','#a855f7','#22c55e','#f59e0b'];
-    const ci = ['Irene','Ricardo','Gisela','Tiziano'].indexOf(v.vendedor);
-    const bgColor = colors[ci >= 0 ? ci : 0];
+    const initial = (String(v.vendedor || '?')[0] || '?').toUpperCase();
+    const colors = ['#3b82f6','#a855f7','#22c55e','#f59e0b','#ef4444','#06b6d4'];
+    let hash = 0; for (let k = 0; k < v.vendedor.length; k++) hash = (hash * 31 + v.vendedor.charCodeAt(k)) >>> 0;
+    const bgColor = colors[hash % colors.length];
     return `
       <div class="vendedor-row">
         <div class="vendedor-avatar" style="background:linear-gradient(135deg,${bgColor},${bgColor}88)">${initial}</div>
         <div class="vendedor-info">
-          <div class="vendedor-name">${v.vendedor}</div>
+          <div class="vendedor-name">${esc(v.vendedor)}</div>
           <div class="vendedor-meta">${v.leads} leads · ${v.ventas} venta${v.ventas !== 1 ? 's' : ''}</div>
         </div>
         <div class="conv-bar-wrap">
@@ -1167,7 +1176,7 @@ function render(data) {
   cpWrap.innerHTML = data.copilot.map((c, i) => `
     <div class="copilot-item">
       <span class="copilot-num">${i+1}</span>
-      <span>${c}</span>
+      <span>${esc(c)}</span>
     </div>
   `).join('');
 
@@ -1184,7 +1193,7 @@ function render(data) {
       <div class="sum-label">Pipeline priorizado</div>
     </div>
     <div class="sum-item">
-      <div class="sum-val" style="color:var(--red)">${s.objecion}</div>
+      <div class="sum-val" style="color:var(--red)">${esc(s.objecion)}</div>
       <div class="sum-label">Objeción principal</div>
     </div>
     <div class="sum-item">
@@ -1201,18 +1210,61 @@ function render(data) {
     </div>
     <div class="sum-rec">
       <div class="sum-rec-label">Recomendación del sistema</div>
-      <div>${s.recomendacion}</div>
+      <div>${esc(s.recomendacion)}</div>
     </div>
   `;
 }
 
 /* ══════════════════════════════════════
-   INIT (mock data; conectar Sheets luego)
+   INIT — fetch al endpoint n8n + auto-refresh
 ══════════════════════════════════════ */
-render(MOCK);
+let lastGood = MOCK;   // fallback ante red caída o payload inválido
+let inFlight = false;  // evita solapar requests si el endpoint tarda
 
-// Auto-refresh (actualmente re-renderiza con mock; cuando haya sheet API, reemplazar)
-setInterval(() => render(MOCK), REFRESH_MS);
+function setConn(ok, label) {
+  const dot = document.getElementById('conn-dot');
+  const lbl = document.getElementById('conn-label');
+  if (dot) { dot.classList.remove('green','yellow'); dot.classList.add(ok ? 'green' : 'yellow'); }
+  if (lbl) lbl.textContent = label;
+}
+
+function validShape(d) {
+  return d && d.kpis && Array.isArray(d.funnel) && Array.isArray(d.hot_leads)
+    && Array.isArray(d.vendedores) && Array.isArray(d.escenarios) && Array.isArray(d.risk)
+    && Array.isArray(d.copilot) && d.recovery && d.roi && d.summary;
+}
+
+function horaAR(iso) {
+  try { return iso ? new Date(iso).toLocaleTimeString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' }) : '—'; }
+  catch (e) { return '—'; }
+}
+
+async function fetchData() {
+  if (inFlight) return;
+  inFlight = true;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 12000);
+  try {
+    const res = await fetch(WAR_ROOM_API, { cache: 'no-store', signal: ctrl.signal });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    if (!validShape(data)) throw new Error('payload con forma inesperada');
+    render(data);          // render primero; recién si no tira, lo guardamos como bueno
+    lastGood = data;
+    setConn(true, 'Datos en vivo · ' + horaAR(data.generado));
+  } catch (e) {
+    console.error('[war-room] fetch/render falló:', e);
+    try { render(lastGood); } catch (e2) { console.error('[war-room] fallback también falló:', e2); }
+    setConn(false, 'Sin conexión — últimos datos');
+  } finally {
+    clearTimeout(timer);
+    inFlight = false;
+    setTimeout(fetchData, REFRESH_MS);   // reprograma recién al terminar (sin solapamiento)
+  }
+}
+
+render(MOCK);   // pinta algo al instante
+fetchData();    // arranca el ciclo (se auto-reprograma cada REFRESH_MS)
 </script>
 </body>
 </html>
