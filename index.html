@@ -696,6 +696,69 @@
     .header { padding: 14px 16px; }
   }
 
+  /* ══ MÓVIL (iPhone / Android) ══ */
+  @media (max-width: 600px) {
+    /* Header apilado y sin desbordes */
+    .header {
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 12px 14px;
+    }
+    .header-left { gap: 12px; }
+    .header-title { font-size: 16px; }
+    .header-sub { font-size: 9px; }
+    .header-right {
+      width: 100%;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .status-pill { font-size: 10px; padding: 4px 9px; }
+    .clock { font-size: 12px; margin-left: auto; }
+
+    .main { padding: 14px 12px; }
+
+    /* Una sola columna (los KPIs grid-4 quedan en 2 col, definido más abajo) */
+    .grid-3,
+    .grid-2,
+    .grid-2-1,
+    .grid-1-2 { grid-template-columns: 1fr; gap: 12px; }
+    .summary-card { grid-template-columns: repeat(2, 1fr); gap: 16px; padding: 18px; }
+    .recovery-grid { grid-template-columns: repeat(2, 1fr); }
+
+    .card { padding: 16px; }
+    .card-value { font-size: 26px; }
+    .section-title { font-size: 10px; }
+
+    /* Hot Lead Radar → tarjetas de 2 columnas en vez de tabla */
+    .radar-header { display: none; }
+    .radar-row {
+      grid-template-columns: 1fr auto;
+      gap: 8px 12px;
+      padding: 12px;
+      border: 1px solid var(--border);
+      margin-bottom: 8px;
+    }
+    .radar-row .client-name { grid-column: 1; grid-row: 1; align-self: center; }
+    .radar-row .valor-text  { grid-column: 2; grid-row: 1; align-self: center; }
+    .radar-row .prob-bar    { grid-column: 1; grid-row: 2; }
+    .radar-row > div:nth-child(3) { grid-column: 2; grid-row: 2; text-align: right; }
+    .accion-badge { font-size: 10px; padding: 3px 8px; }
+
+    /* Funnel más compacto */
+    .funnel-label { min-width: 56px; font-size: 10px; }
+
+    /* Evita scroll horizontal accidental */
+    .escenario-bars { gap: 10px; }
+
+    /* (chats reales y banner real-vs-test: ver segundo bloque <style>) */
+  }
+
+  /* ══ Pantallas muy chicas (≤380px) ══ */
+  @media (max-width: 380px) {
+    .grid-3, .summary-card, .recovery-grid { grid-template-columns: 1fr; }
+    .card-value { font-size: 24px; }
+  }
+
   /* ══ FADE IN ══ */
   .fade-in {
     opacity: 0;
@@ -959,6 +1022,20 @@
 .chat-asig{font-size:11px;color:var(--text3)}
 .chat-open{font-size:11px;color:var(--accent2,#3b82f6);font-weight:700;text-align:right}
 @media(max-width:760px){.grid-4{grid-template-columns:1fr 1fr}}
+@media(max-width:600px){
+  /* KPIs en 2 columnas; tarjetas operativas legibles */
+  .grid-4{grid-template-columns:1fr 1fr;gap:12px}
+  /* Banner real-vs-test que envuelve sin desbordar */
+  .realtest-banner{flex-wrap:wrap;font-size:12px;padding:12px 14px}
+  .rt-modo{margin-left:0;width:100%;text-align:left}
+  /* Chats reales: 2 columnas apiladas en vez de tabla */
+  .chat-row{grid-template-columns:1fr auto;gap:4px 10px;padding:10px}
+  .chat-cli{grid-column:1;grid-row:1}
+  .chat-open{grid-column:2;grid-row:1;align-self:center}
+  .chat-estado{grid-column:1;grid-row:2}
+  .chat-asig{grid-column:2;grid-row:2;text-align:right}
+}
+@media(max-width:380px){.grid-4{grid-template-columns:1fr}}
 </style>
 
 <script>
