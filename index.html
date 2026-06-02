@@ -767,6 +767,9 @@
     </div>
   </div>
 
+  <!-- ══ REAL vs TEST (Ale) ══ -->
+  <div id="realtest-banner" class="realtest-banner fade-in delay-1"></div>
+
   <!-- ══ HOT LEAD RADAR + FUNNEL ══ -->
   <div class="section-title fade-in delay-2">🚨 Hot Lead Radar — Clientes con alta intención de cierre</div>
 
@@ -896,9 +899,67 @@
     </div>
   </div>
 
+  <!-- ══ MÉTRICAS OPERATIVAS (Ale) ══ -->
+  <div class="section-title fade-in">📈 Métricas operativas — costo, interacciones y tokens</div>
+  <div class="grid-4 fade-in">
+    <div class="kpi-card">
+      <div class="card-label">Costo por lead</div>
+      <div class="card-value" id="costo-lead-val">—</div>
+      <div class="card-sub" id="gasto-camp-sub">gasto campañas ÷ leads</div>
+    </div>
+    <div class="kpi-card">
+      <div class="card-label">Interacciones / lead</div>
+      <div class="card-value" id="interacciones-val">—</div>
+      <div class="card-sub" id="interacciones-sub">promedio</div>
+    </div>
+    <div class="kpi-card">
+      <div class="card-label">Costo de tokens</div>
+      <div class="card-value" id="tokens-val">—</div>
+      <div class="card-sub" id="tokens-sub">estimado</div>
+    </div>
+    <div class="kpi-card accent-green">
+      <div class="card-label">Leads reales / testeo</div>
+      <div class="card-value" id="realtest-val">—</div>
+      <div class="card-sub">reales vs prueba</div>
+    </div>
+  </div>
+
+  <!-- ══ HISTÓRICO + CHATS REALES (deep-link Respond) ══ -->
+  <div class="section-title fade-in" style="margin-top:24px;">🗂️ Histórico de leads + acceso directo a los chats</div>
+  <div class="grid-2 fade-in">
+    <div class="card">
+      <div class="card-label">Leads por día</div>
+      <div class="hist-wrap" id="hist-wrap" style="margin-top:14px;"></div>
+    </div>
+    <div class="card">
+      <div class="card-label">Chats reales — clic para abrir en Respond</div>
+      <div id="chats-rows" style="margin-top:10px;"></div>
+    </div>
+  </div>
+
 </div><!-- /main -->
 
 <div class="refresh-bar"><div class="refresh-progress"></div></div>
+
+<style>
+/* — secciones agregadas (Ale): real-vs-test, histórico, chats deep-link — */
+.realtest-banner{display:flex;align-items:center;gap:10px;background:var(--bg2,#12161f);border:1px solid rgba(255,255,255,.06);border-radius:12px;padding:12px 18px;margin:6px 0 18px;font-size:13px;color:var(--text2)}
+.rt-dot{width:10px;height:10px;border-radius:50%;display:inline-block;flex:0 0 auto}
+.rt-modo{margin-left:auto;font-size:11px;color:var(--text3);font-style:italic;text-align:right}
+.grid-4{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.hist-wrap{display:flex;align-items:flex-end;gap:8px;min-height:130px;overflow-x:auto;padding-bottom:4px}
+.hist-col{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:34px}
+.hist-cnt{font-size:11px;color:var(--text2);font-weight:700}
+.hist-bar{width:24px;border-radius:6px 6px 0 0;background:linear-gradient(180deg,var(--accent2,#3b82f6),rgba(59,130,246,.25))}
+.hist-day{font-size:10px;color:var(--text3)}
+.chat-row{display:grid;grid-template-columns:1.4fr .9fr 1fr auto;gap:8px;align-items:center;padding:9px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.05);margin-bottom:6px;text-decoration:none;color:var(--text2);transition:background .15s,border-color .15s}
+.chat-row:hover{background:rgba(59,130,246,.08);border-color:rgba(59,130,246,.3)}
+.chat-cli{font-weight:700;color:var(--text1,#fff);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat-estado{font-size:11px;color:var(--text3)}
+.chat-asig{font-size:11px;color:var(--text3)}
+.chat-open{font-size:11px;color:var(--accent2,#3b82f6);font-weight:700;text-align:right}
+@media(max-width:760px){.grid-4{grid-template-columns:1fr 1fr}}
+</style>
 
 <script>
 /* ══════════════════════════════════════
@@ -1213,6 +1274,68 @@ function render(data) {
       <div>${esc(s.recomendacion)}</div>
     </div>
   `;
+
+  // ════ AGREGADOS (Ale): real-vs-test, costo/lead, interacciones, tokens, histórico, chats ════
+  const k = data.kpis || {};
+  const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  const reales = k.leads_reales, test = k.leads_test;
+
+  // Banner real vs test
+  const banner = document.getElementById('realtest-banner');
+  if (banner) {
+    const hayReales = Number(reales) > 0;
+    banner.innerHTML =
+      `<span class="rt-dot" style="background:${hayReales ? 'var(--green)' : 'var(--yellow)'}"></span>` +
+      `<span><strong>${reales != null ? reales : '—'}</strong> leads reales · ` +
+      `<strong>${test != null ? test : '—'}</strong> de testeo</span>` +
+      `<span class="rt-modo">${esc(k.modo || '')}</span>`;
+  }
+
+  // Métricas operativas
+  setTxt('costo-lead-val', k.costo_por_lead != null ? fmt(k.costo_por_lead) : '—');
+  if (k.gasto_campanias != null) setTxt('gasto-camp-sub', 'gasto ' + fmt(k.gasto_campanias) + ' ÷ ' + (k.leads_totales || 0) + ' leads');
+  const it = data.interacciones || {};
+  setTxt('interacciones-val', it.promedio != null ? it.promedio : '—');
+  if (it.mediana != null) setTxt('interacciones-sub', 'mediana ' + it.mediana + ' · máx ' + (it.max || 0));
+  const tk = data.tokens || {};
+  setTxt('tokens-val', tk.costo_usd != null ? ('US$' + tk.costo_usd) : '—');
+  if (tk.costo_ars != null) setTxt('tokens-sub', fmt(tk.costo_ars) + ' · ' + (tk.fuente || 'estimado'));
+  setTxt('realtest-val', (reales != null ? reales : '—') + ' / ' + (test != null ? test : '—'));
+
+  // Histórico (serie_diaria)
+  const hist = document.getElementById('hist-wrap');
+  if (hist) {
+    const serie = Array.isArray(data.serie_diaria) ? data.serie_diaria : [];
+    if (!serie.length) {
+      hist.innerHTML = '<div style="color:var(--text3);font-size:12px;">Sin datos históricos todavía.</div>';
+    } else {
+      const maxD = Math.max(1, ...serie.map(d => Number(d.leads) || 0));
+      hist.innerHTML = serie.map(d => {
+        const v = Number(d.leads) || 0; const h = Math.round(v / maxD * 90) + 8;
+        return `<div class="hist-col"><div class="hist-cnt">${v}</div><div class="hist-bar" style="height:${h}px"></div><div class="hist-day">${esc(String(d.fecha || '').slice(5))}</div></div>`;
+      }).join('');
+    }
+  }
+
+  // Chats reales con deep-link a Respond
+  const chWrap = document.getElementById('chats-rows');
+  if (chWrap) {
+    const chats = Array.isArray(data.chats) ? data.chats.slice(0, 12) : [];
+    if (!chats.length) {
+      chWrap.innerHTML = '<div style="color:var(--text3);font-size:12px;">Sin chats para mostrar.</div>';
+    } else {
+      chWrap.innerHTML = chats.map(c => {
+        const url = String(c.respond_url || '');
+        const ok = url && url.indexOf('TU_SPACE_ID') === -1;
+        const openTxt = ok ? 'Abrir ↗' : 'falta SPACE_ID';
+        return `<a class="chat-row" href="${ok ? esc(url) : '#'}" ${ok ? 'target="_blank" rel="noopener"' : 'onclick="return false"'}>` +
+          `<span class="chat-cli">${esc(c.cliente || 'Lead')}</span>` +
+          `<span class="chat-estado">${esc(c.estado || '')}</span>` +
+          `<span class="chat-asig">${esc(c.asignado_a || 'Sin asignar')}</span>` +
+          `<span class="chat-open">${openTxt}</span></a>`;
+      }).join('');
+    }
+  }
 }
 
 /* ══════════════════════════════════════
